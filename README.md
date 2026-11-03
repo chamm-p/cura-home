@@ -34,6 +34,30 @@ python3 -c "import secrets; print(secrets.token_hex(32))"                       
 python3 -c "import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"  # ENCRYPTION_KEY
 ```
 
+### Backup, Restore & Umzug
+
+`deploy/backup.sh` sichert Datenbank, Fotos und `.env` in **ein** Archiv
+(`deploy/backups/curahome-backup-<zeit>.tar.gz`). Das Archiv enthält alle
+Secrets — insbesondere den `ENCRYPTION_KEY`, ohne den gespeicherte API-Keys
+nicht mehr lesbar sind — also sicher aufbewahren.
+
+Umzug auf einen neuen Rechner:
+
+```bash
+# alter Rechner
+cd deploy && ./backup.sh
+# neuer Rechner (Docker installiert, Archiv rüberkopiert)
+git clone git@github.com:chamm-p/cura-home.git && cd cura-home/deploy
+./restore.sh /pfad/curahome-backup-<zeit>.tar.gz
+```
+
+Fehlt `deploy/.env`, übernimmt `restore.sh` die aus dem Backup. Existiert
+schon eine mit anderem `ENCRYPTION_KEY`, bricht es ab (`--use-backup-env`
+übernimmt dann die aus dem Backup und sichert die bisherige). Der Restore
+ersetzt alle cura-home-Daten des Stacks; neuere Code-Versionen migrieren die
+Datenbank beim Start automatisch. Ändert sich die Adresse, `PUBLIC_BASE_URL`,
+`OIDC_REDIRECT_URI` (und die Redirect-URI im Keycloak-Client) anpassen.
+
 ### Keycloak-Client
 
 Im Realm einen OIDC-Client anlegen (z.B. `cura-home`):
