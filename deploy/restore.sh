@@ -70,8 +70,8 @@ if [ "$YES" != 1 ]; then
   case "$ans" in j | J | y | Y) ;; *) echo "Abgebrochen."; exit 1 ;; esac
 fi
 
-echo "→ Images bauen …"
-docker compose build --quiet
+echo "→ Images bauen (beim ersten Mal, v.a. auf einem NAS, gern 10–20 Minuten) …"
+docker compose build
 
 echo "→ Datenbank starten …"
 docker compose up -d --wait db
