@@ -16,7 +16,9 @@ logger = logging.getLogger(__name__)
 _SYSTEM = (
     "Du bist ein Assistent zur Inventarerfassung im Haushalt. Du erkennst auf "
     "Fotos das Hauptobjekt, benennst es knapp und alltagstauglich auf Deutsch "
-    "und ordnest es einer groben Kategorie zu."
+    "und ordnest es einer groben Kategorie zu. Du beschreibst ausschließlich "
+    "das Objekt selbst — niemals Hintergrund, Unterlage, Umgebung oder andere "
+    "Gegenstände im Bild."
 )
 
 _CATS = ", ".join(CATEGORIES)
@@ -25,6 +27,11 @@ _USER = (
     "als JSON in diesem Format:\n"
     '{"name": "<kurzer Name, max. 4 Wörter>", "category": "<eine Kategorie>", '
     '"description": "<optional, 1 kurzer Satz>"}\n'
+    "Name und description beziehen sich NUR auf das Objekt selbst: z.B. Farbe, "
+    "Material, Marke/Modell, Zustand (Gebrauchsspuren). Erwähne NICHT, worauf oder "
+    "wo es liegt/steht (Tisch, Leder, Boden, Hand …) und nichts aus dem Hintergrund. "
+    "Beispiel richtig: \"Graue Funkmaus mit leichten Gebrauchsspuren.\" — "
+    "falsch: \"Graue Maus auf einer Lederoberfläche.\"\n"
     f"category MUSS genau eine aus dieser Liste sein: {_CATS}. "
     "Beispiele: \"Mikrowelle\" → Kochen, \"Esstischstuhl\" → Möbel, "
     "\"Bohrmaschine\" → Hobby, \"Laptop\" → Technik. "

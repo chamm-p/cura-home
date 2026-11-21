@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from app.core.security import decrypt_value
@@ -47,9 +49,12 @@ async def web_search(db, query: str, max_results: int = 8) -> dict:
 
 def _norm(items, max_results) -> list[dict]:
     out = []
-    for x in (items or [])[:max_results]:
+    for x in items or []:
+        if len(out) >= max_results:
+            break
         url = x.get("url", "")
-        if not url:
+        # Kaputte Links (z.B. Brave liefert teils "http:///go/…") verwerfen.
+        if not url or not urlsplit(url).netloc:
             continue
         out.append(
             {
@@ -81,7 +86,15 @@ async def _searxng(url: str, query: str, max_results: int) -> dict:
     except (httpx.HTTPError, ValueError) as e:
         logger.warning("SearXNG-Suche fehlgeschlagen: %s", e)
         return {"results": [], "answer": None, "provider": "searxng"}
-    return {"results": _norm(data.get("results"), max_results), "answer": None, "provider": "searxng"}
+    results = _norm(data.get("results"), max_results)
+    if not results:
+        # Häufigste Ursache: alle aktiven Engines blockiert (CAPTCHA/Sperre).
+        logger.warning(
+            "SearXNG lieferte keine Treffer für %r (nicht antwortende Engines: %s)",
+            query,
+            data.get("unresponsive_engines"),
+        )
+    return {"results": results, "answer": None, "provider": "searxng"}
 
 
 async def _tavily(key: str | None, query: str, max_results: int) -> dict:
