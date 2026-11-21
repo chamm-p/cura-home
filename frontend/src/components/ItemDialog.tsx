@@ -17,6 +17,7 @@ import { type PriceEstimate, estimatePrice, pricingStatus } from '../services/pr
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Input } from './ui/input'
+import { PhotoLightbox } from './PhotoLightbox'
 import { Select } from './ui/select'
 
 export function ItemDialog({
@@ -33,6 +34,7 @@ export function ItemDialog({
   onNavigate: (id: string) => void
 }) {
   const [item, setItem] = useState<Item | null>(null)
+  const [lightbox, setLightbox] = useState<number | null>(null)
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
   const [description, setDescription] = useState('')
@@ -50,6 +52,7 @@ export function ItemDialog({
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    setLightbox(null)
     if (!itemId) return
     setSuggestion(null)
     setPriceError(null)
@@ -211,16 +214,28 @@ export function ItemDialog({
           )}
           {item.photos.length > 0 && (
             <div className="flex gap-2 overflow-x-auto">
-              {item.photos.map((p) => (
-                <img
+              {item.photos.map((p, i) => (
+                <button
                   key={p.id}
-                  src={p.thumb_url}
-                  alt=""
-                  className="h-24 w-24 shrink-0 rounded-xl object-cover"
-                />
+                  type="button"
+                  onClick={() => setLightbox(i)}
+                  className="shrink-0 cursor-zoom-in rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  title="Foto groß anzeigen"
+                >
+                  <img
+                    src={p.thumb_url}
+                    alt=""
+                    className="h-24 w-24 rounded-xl object-cover"
+                  />
+                </button>
               ))}
             </div>
           )}
+          <PhotoLightbox
+            photos={item.photos}
+            index={lightbox}
+            onClose={() => setLightbox(null)}
+          />
 
           <input
             ref={fileRef}
