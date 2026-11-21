@@ -245,6 +245,7 @@ export function BackendsPanel() {
                       <span className="font-medium">{b.name}</span>
                       {b.capabilities?.supports_vision && <Badge>Vision</Badge>}
                       {b.capabilities?.supports_tools && <Badge>Tools</Badge>}
+                      {b.capabilities?.disable_reasoning && <Badge>Ohne Reasoning</Badge>}
                       {!b.is_active && <Badge tone="muted">inaktiv</Badge>}
                     </div>
                     <p className="truncate text-xs text-slate-400">

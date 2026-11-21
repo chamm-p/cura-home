@@ -84,6 +84,7 @@ async def create_backend(
         capabilities={
             "supports_vision": body.supports_vision,
             "supports_tools": body.supports_tools,
+            "disable_reasoning": body.disable_reasoning,
         },
         is_active=body.is_active,
     )
@@ -116,6 +117,8 @@ async def update_backend(
         caps["supports_vision"] = body.supports_vision
     if body.supports_tools is not None:
         caps["supports_tools"] = body.supports_tools
+    if body.disable_reasoning is not None:
+        caps["disable_reasoning"] = body.disable_reasoning
     b.capabilities = caps
     if body.is_active is not None:
         b.is_active = body.is_active

@@ -51,6 +51,12 @@ async def chat_completion(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if (backend.capabilities or {}).get("disable_reasoning"):
+        # Nachdenken abschalten (z.B. Qwen3.x): sonst verbraucht das Modell
+        # das Token-Budget fürs Reasoning und liefert keinen Inhalt. Nur pro
+        # Backend gesetzt, weil z.B. OpenAI unbekannte Parameter ablehnt.
+        payload["reasoning"] = False
+        payload["reasoning_budget"] = 0
     if tools:
         payload["tools"] = tools
     if tool_choice is not None:
@@ -74,11 +80,30 @@ async def chat_completion(
     return resp.json()
 
 
+# Reasoning-Modelle (z.B. Qwen3.x) denken erst im Feld "reasoning" und
+# schreiben die Antwort danach. Das Token-Limit muss beides abdecken, sonst
+# bricht die Antwort ab, bevor überhaupt Inhalt entsteht. Nicht-Reasoning-
+# Modelle hören ohnehin früher auf, das großzügige Limit kostet dort nichts.
+REASONING_MAX_TOKENS = 4096
+
+
 def first_message_content(data: dict[str, Any]) -> str:
     try:
         return data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
         return ""
+
+
+def empty_answer_error(data: dict[str, Any]) -> "LlmError":
+    """Verständliche Fehlermeldung, wenn das LLM keinen Inhalt geliefert hat."""
+    try:
+        finish = data["choices"][0].get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        finish = None
+    if finish == "length":
+        logger.warning("LLM-Antwort abgeschnitten (finish_reason=length, usage=%s)", data.get("usage"))
+        return LlmError("LLM-Antwort abgeschnitten (Token-Limit erreicht, vermutlich durch langes Nachdenken)")
+    return LlmError("LLM lieferte leere Antwort")
 
 
 async def list_models(api_base_url: str, api_key: str | None) -> list[str]:

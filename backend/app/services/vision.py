@@ -9,7 +9,14 @@ from json_repair import repair_json
 from app.constants import CATEGORIES, find_category, normalize_category
 from app.models.llm_backend import LlmBackend
 from app.services.images import normalize_for_vision
-from app.services.llm import LlmError, chat_completion, first_message_content, image_part
+from app.services.llm import (
+    REASONING_MAX_TOKENS,
+    LlmError,
+    chat_completion,
+    empty_answer_error,
+    first_message_content,
+    image_part,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +59,10 @@ async def recognize(backend: LlmBackend, image_bytes: bytes) -> dict:
             ],
         },
     ]
-    data = await chat_completion(backend, messages, max_tokens=300, temperature=0.1)
+    data = await chat_completion(backend, messages, max_tokens=REASONING_MAX_TOKENS, temperature=0.1)
     content = first_message_content(data).strip()
     if not content:
-        raise LlmError("Vision-LLM lieferte leere Antwort")
+        raise empty_answer_error(data)
 
     # Robust gegen ```json-Fences und kleinere JSON-Fehler.
     cleaned = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
@@ -87,7 +94,7 @@ async def categorize(backend: LlmBackend, name: str) -> str | None:
     data = await chat_completion(
         backend,
         [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        max_tokens=20,
+        max_tokens=REASONING_MAX_TOKENS,
         temperature=0.0,
     )
     return find_category(first_message_content(data))

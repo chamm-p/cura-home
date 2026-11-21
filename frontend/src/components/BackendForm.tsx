@@ -33,6 +33,9 @@ export function BackendForm({
   const [modelId, setModelId] = useState(initial?.model_id ?? '')
   const [vision, setVision] = useState(initial?.capabilities?.supports_vision ?? true)
   const [tools, setTools] = useState(initial?.capabilities?.supports_tools ?? false)
+  const [noReasoning, setNoReasoning] = useState(
+    initial?.capabilities?.disable_reasoning ?? false,
+  )
   const [active, setActive] = useState(initial?.is_active ?? true)
 
   const [models, setModels] = useState<string[]>([])
@@ -82,6 +85,7 @@ export function BackendForm({
         model_id: modelId.trim(),
         supports_vision: vision,
         supports_tools: tools,
+        disable_reasoning: noReasoning,
         is_active: active,
       }
       if (isEdit) {
@@ -185,6 +189,17 @@ export function BackendForm({
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={tools} onChange={(e) => setTools(e.target.checked)} />
           Tools / Websuche
+        </label>
+        <label
+          className="flex items-center gap-2"
+          title="Sendet reasoning: false und reasoning_budget: 0 — für Modelle, die sonst erst lange nachdenken (z.B. Qwen3.x)"
+        >
+          <input
+            type="checkbox"
+            checked={noReasoning}
+            onChange={(e) => setNoReasoning(e.target.checked)}
+          />
+          Reasoning abschalten
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />

@@ -15,6 +15,7 @@ class LlmBackendIn(BaseModel):
     model_id: str = Field(min_length=1, max_length=200)
     supports_vision: bool = False
     supports_tools: bool = False
+    disable_reasoning: bool = False
     is_active: bool = True
 
 
@@ -25,6 +26,7 @@ class LlmBackendUpdate(BaseModel):
     model_id: str | None = None
     supports_vision: bool | None = None
     supports_tools: bool | None = None
+    disable_reasoning: bool | None = None
     is_active: bool | None = None
 
 

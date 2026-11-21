@@ -5,7 +5,11 @@ export interface LlmBackend {
   name: string
   api_base_url: string
   model_id: string
-  capabilities: { supports_vision?: boolean; supports_tools?: boolean }
+  capabilities: {
+    supports_vision?: boolean
+    supports_tools?: boolean
+    disable_reasoning?: boolean
+  }
   is_active: boolean
   has_api_key: boolean
 }
@@ -17,6 +21,7 @@ export interface LlmBackendPayload {
   model_id: string
   supports_vision: boolean
   supports_tools: boolean
+  disable_reasoning: boolean
   is_active: boolean
 }
 

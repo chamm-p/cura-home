@@ -8,7 +8,13 @@ import re
 from json_repair import repair_json
 
 from app.models.llm_backend import LlmBackend
-from app.services.llm import LlmError, chat_completion, first_message_content
+from app.services.llm import (
+    REASONING_MAX_TOKENS,
+    LlmError,
+    chat_completion,
+    empty_answer_error,
+    first_message_content,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -123,12 +129,12 @@ async def estimate(
     data = await chat_completion(
         backend,
         [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        max_tokens=500,
+        max_tokens=REASONING_MAX_TOKENS,
         temperature=0.2,
     )
     content = first_message_content(data).strip()
     if not content:
-        raise LlmError("LLM lieferte leere Antwort")
+        raise empty_answer_error(data)
 
     cleaned = content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
