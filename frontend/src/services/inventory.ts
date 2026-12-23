@@ -13,6 +13,12 @@ export interface Photo {
   is_primary: boolean
 }
 
+export interface Attachment {
+  id: string
+  filename: string
+  size_bytes: number
+}
+
 export interface Item {
   id: string
   area_id: string | null
@@ -30,6 +36,7 @@ export interface Item {
   created_at: string
   updated_at: string
   photos: Photo[]
+  attachments: Attachment[]
 }
 
 export interface AreaSummary {
@@ -128,6 +135,34 @@ export function addPhoto(itemId: string, file: File) {
   const form = new FormData()
   form.append('file', file)
   return api.post<Item>(`/api/items/${itemId}/photos`, form).then((r) => r.data)
+}
+
+// ─── PDF-Anhänge ───
+export function addAttachment(itemId: string, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return api.post<Item>(`/api/items/${itemId}/attachments`, form).then((r) => r.data)
+}
+
+export const deleteAttachment = (itemId: string, attachmentId: string) =>
+  api.delete<Item>(`/api/items/${itemId}/attachments/${attachmentId}`).then((r) => r.data)
+
+// PDFs liegen hinter der Anmeldung, deshalb als Blob laden. Der Tab wird sofort
+// geöffnet: nach dem await würden ihn Safari & Co. als Popup blockieren.
+export async function openAttachment(itemId: string, attachmentId: string) {
+  const tab = window.open('', '_blank')
+  try {
+    const resp = await api.get(`/api/items/${itemId}/attachments/${attachmentId}`, {
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(resp.data as Blob)
+    if (tab) tab.location.href = url
+    else window.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
 }
 
 // Erneute Vision-Erkennung eines bestehenden Objekts (anhand seines Fotos).

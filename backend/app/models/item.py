@@ -93,6 +93,11 @@ class Item(Base):
         cascade="all, delete-orphan",
         order_by="ItemPhoto.created_at",
     )
+    attachments: Mapped[list["ItemAttachment"]] = relationship(  # noqa: F821
+        back_populates="item",
+        cascade="all, delete-orphan",
+        order_by="ItemAttachment.created_at",
+    )
 
     def __repr__(self) -> str:
         return f"<Item {self.name or '(unbenannt)'}>"

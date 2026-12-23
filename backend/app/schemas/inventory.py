@@ -34,6 +34,14 @@ class PhotoOut(BaseModel):
     is_primary: bool
 
 
+# ─── PDF-Anhänge ───
+class AttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    filename: str
+    size_bytes: int
+
+
 # ─── Items ───
 class ItemIn(BaseModel):
     area_id: uuid.UUID | None = None
@@ -70,6 +78,7 @@ class ItemOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     photos: list[PhotoOut] = []
+    attachments: list[AttachmentOut] = []
 
 
 class ProcessRequest(BaseModel):

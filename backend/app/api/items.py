@@ -17,6 +17,7 @@ from fastapi import (
     Query,
     UploadFile,
 )
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -28,10 +29,12 @@ from app.database import async_session, get_db
 from app.models.area import Area
 from app.models.house import House
 from app.models.item import Item, PriceSource
+from app.models.item_attachment import ItemAttachment
 from app.models.item_photo import ItemPhoto
 from app.models.user import User
 from app.schemas.inventory import (
     AreaSummary,
+    AttachmentOut,
     BulkAreaIn,
     BulkDeleteIn,
     BulkResult,
@@ -43,6 +46,7 @@ from app.schemas.inventory import (
     ProcessRequest,
     ProcessResult,
 )
+from app.services import attachments as attachments_svc
 from app.services import houses as houses_svc
 from app.services import pricing, search, settings_store, vision
 from app.services.images import save_photo
@@ -153,12 +157,23 @@ def _item_out(item: Item) -> ItemOut:
         created_at=item.created_at,
         updated_at=item.updated_at,
         photos=[_photo_out(p) for p in item.photos],
+        attachments=[AttachmentOut.model_validate(a) for a in item.attachments],
+    )
+
+
+async def _attachment_paths(db: AsyncSession, item_ids: list[uuid.UUID]) -> list[str]:
+    return list(
+        await db.scalars(
+            select(ItemAttachment.file_path).where(ItemAttachment.item_id.in_(item_ids))
+        )
     )
 
 
 async def _get_item_loaded(db: AsyncSession, item_id: uuid.UUID, user: User) -> Item:
     item = await db.scalar(
-        select(Item).where(Item.id == item_id).options(selectinload(Item.photos))
+        select(Item)
+        .where(Item.id == item_id)
+        .options(selectinload(Item.photos), selectinload(Item.attachments))
     )
     if not item:
         raise HTTPException(404, "Objekt nicht gefunden")
@@ -191,7 +206,11 @@ async def list_items(
     for_disposal: bool = Query(default=False),
 ):
     """Innerhalb des aktiven Hauses. area_id weglassen = ALLE Bereiche."""
-    stmt = select(Item).where(Item.house_id == house.id).options(selectinload(Item.photos))
+    stmt = (
+        select(Item)
+        .where(Item.house_id == house.id)
+        .options(selectinload(Item.photos), selectinload(Item.attachments))
+    )
     if area_id is not None:
         stmt = stmt.where(Item.area_id == area_id)
     if uncatalogued:
@@ -289,7 +308,7 @@ async def create_item(
     )
     db.add(item)
     await db.flush()
-    await db.refresh(item, attribute_names=["photos"])
+    await db.refresh(item, attribute_names=["photos", "attachments"])
     return _item_out(item)
 
 
@@ -349,8 +368,11 @@ async def delete_item(
     if not item:
         raise HTTPException(404, "Objekt nicht gefunden")
     await houses_svc.require_member(db, item.house_id, user)
+    paths = await _attachment_paths(db, [item.id])
     await db.delete(item)
-    await db.flush()
+    # Erst committen, dann Dateien löschen — sonst fehlten sie nach einem Rollback.
+    await db.commit()
+    attachments_svc.remove_files(settings.uploads_dir, paths)
     return None
 
 
@@ -373,7 +395,78 @@ async def add_photo(
     is_first = len(item.photos) == 0
     db.add(ItemPhoto(item_id=item.id, file_path=rel, is_primary=is_first))
     await db.flush()
-    await db.refresh(item, attribute_names=["photos"])
+    await db.refresh(item, attribute_names=["photos", "attachments"])
+    return _item_out(item)
+
+
+# ─── PDF-Anhänge ───
+@router.post("/{item_id}/attachments", response_model=ItemOut)
+async def add_attachment(
+    item_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    item = await _get_item_loaded(db, item_id, user)
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "Leere Datei")
+    if not attachments_svc.is_pdf(data):
+        raise HTTPException(400, "Nur PDF-Dateien sind erlaubt")
+    rel = attachments_svc.save_pdf(settings.uploads_dir, item.id, data)
+    db.add(
+        ItemAttachment(
+            item_id=item.id,
+            file_path=rel,
+            filename=attachments_svc.clean_filename(file.filename),
+            size_bytes=len(data),
+        )
+    )
+    await db.flush()
+    await db.refresh(item, attribute_names=["photos", "attachments"])
+    return _item_out(item)
+
+
+def _find_attachment(item: Item, attachment_id: uuid.UUID) -> ItemAttachment:
+    att = next((a for a in item.attachments if a.id == attachment_id), None)
+    if att is None:
+        raise HTTPException(404, "Anhang nicht gefunden")
+    return att
+
+
+@router.get("/{item_id}/attachments/{attachment_id}")
+async def get_attachment(
+    item_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Liefert das PDF nur an Mitglieder des Hauses (anders als /uploads)."""
+    att = _find_attachment(await _get_item_loaded(db, item_id, user), attachment_id)
+    path = os.path.join(settings.uploads_dir, att.file_path)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Datei nicht gefunden")
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=att.filename,
+        content_disposition_type="inline",
+    )
+
+
+@router.delete("/{item_id}/attachments/{attachment_id}", response_model=ItemOut)
+async def delete_attachment(
+    item_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    item = await _get_item_loaded(db, item_id, user)
+    att = _find_attachment(item, attachment_id)
+    path = att.file_path
+    item.attachments.remove(att)  # delete-orphan löscht die Zeile
+    await db.commit()
+    attachments_svc.remove_files(settings.uploads_dir, [path])
     return _item_out(item)
 
 
@@ -403,7 +496,7 @@ async def capture(
         raise HTTPException(400, "Bild konnte nicht verarbeitet werden")
     db.add(ItemPhoto(item_id=item.id, file_path=rel, is_primary=True))
     await db.flush()
-    await db.refresh(item, attribute_names=["photos"])
+    await db.refresh(item, attribute_names=["photos", "attachments"])
     return _item_out(item)
 
 
@@ -435,12 +528,15 @@ async def bulk_delete(
 ):
     """Löscht mehrere Objekte (nur aus dem aktiven Haus)."""
     n = 0
+    paths: list[str] = []
     for item_id in body.item_ids:
         item = await db.get(Item, item_id)
         if item and item.house_id == house.id:
+            paths += await _attachment_paths(db, [item.id])
             await db.delete(item)
             n += 1
-    await db.flush()
+    await db.commit()
+    attachments_svc.remove_files(settings.uploads_dir, paths)
     return BulkResult(affected=n)
 
 

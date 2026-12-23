@@ -1,15 +1,29 @@
-import { Camera, Loader2, ScanSearch, Sparkles, Trash2 } from 'lucide-react'
+import {
+  Camera,
+  FileText,
+  Images,
+  Loader2,
+  Paperclip,
+  ScanSearch,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORIES } from '../lib/categories'
 import { fmtDate } from '../lib/format'
 import {
   type Area,
+  type Attachment,
   type Item,
+  addAttachment,
   addPhoto,
   categorizeName,
+  deleteAttachment,
   deleteItem,
   getItem,
   listItems,
+  openAttachment,
   recognizeItem,
   updateItem,
 } from '../services/inventory'
@@ -49,10 +63,15 @@ export function ItemDialog({
   const [estimating, setEstimating] = useState(false)
   const [suggestion, setSuggestion] = useState<PriceEstimate | null>(null)
   const [priceError, setPriceError] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [fileError, setFileError] = useState<string | null>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
+  const pdfRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setLightbox(null)
+    setFileError(null)
     if (!itemId) return
     setSuggestion(null)
     setPriceError(null)
@@ -173,14 +192,58 @@ export function ItemDialog({
     }
   }
 
-  async function onAddPhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
+  // Lädt die gewählten Dateien nacheinander hoch. Schlägt eine fehl, laufen die
+  // übrigen weiter; die fehlgeschlagenen werden mit Grund genannt.
+  async function uploadFiles(
+    e: React.ChangeEvent<HTMLInputElement>,
+    upload: (itemId: string, file: File) => Promise<Item>,
+  ) {
+    const files = Array.from(e.target.files ?? [])
     e.target.value = ''
-    if (!file || !item) return
+    if (!files.length || !item) return
+    setFileError(null)
+    setBusy(true)
+    setUploading(true)
+    const errors: string[] = []
+    try {
+      for (const file of files) {
+        try {
+          setItem(await upload(item.id, file))
+        } catch (err: any) {
+          const reason =
+            err?.response?.status === 413
+              ? 'Datei ist zu groß (max. 25 MB)'
+              : err?.response?.data?.detail || 'Upload fehlgeschlagen'
+          errors.push(`${file.name}: ${reason}`)
+        }
+      }
+      if (errors.length) setFileError(errors.join(' · '))
+      onChanged()
+    } finally {
+      setUploading(false)
+      setBusy(false)
+    }
+  }
+
+  async function showAttachment(a: Attachment) {
+    if (!item) return
+    setFileError(null)
+    try {
+      await openAttachment(item.id, a.id)
+    } catch {
+      setFileError(`${a.filename} konnte nicht geöffnet werden.`)
+    }
+  }
+
+  async function removeAttachment(a: Attachment) {
+    if (!item || !confirm(`„${a.filename}" wirklich löschen?`)) return
+    setFileError(null)
     setBusy(true)
     try {
-      setItem(await addPhoto(item.id, file))
+      setItem(await deleteAttachment(item.id, a.id))
       onChanged()
+    } catch {
+      setFileError(`${a.filename} konnte nicht gelöscht werden.`)
     } finally {
       setBusy(false)
     }
@@ -237,17 +300,88 @@ export function ItemDialog({
             onClose={() => setLightbox(null)}
           />
 
+          {item.attachments.length > 0 && (
+            <ul className="space-y-1">
+              {item.attachments.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"
+                >
+                  <button
+                    type="button"
+                    onClick={() => showAttachment(a)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
+                    title={`${a.filename} öffnen`}
+                  >
+                    <FileText className="h-4 w-4 shrink-0 text-red-500" />
+                    <span className="truncate">{a.filename}</span>
+                    <span className="shrink-0 text-xs text-slate-400">
+                      {fmtSize(a.size_bytes)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(a)}
+                    disabled={busy}
+                    aria-label={`${a.filename} löschen`}
+                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:text-red-600 disabled:opacity-50"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Kamera und Galerie getrennt: mit capture bietet das Handy nur die Kamera an. */}
           <input
-            ref={fileRef}
+            ref={cameraRef}
             type="file"
             accept="image/*"
             capture="environment"
             className="visually-hidden"
-            onChange={onAddPhoto}
+            onChange={(e) => uploadFiles(e, addPhoto)}
+          />
+          <input
+            ref={galleryRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="visually-hidden"
+            onChange={(e) => uploadFiles(e, addPhoto)}
+          />
+          <input
+            ref={pdfRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            className="visually-hidden"
+            onChange={(e) => uploadFiles(e, addAttachment)}
           />
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
-              <Camera className="h-4 w-4" /> Foto hinzufügen
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => cameraRef.current?.click()}
+              disabled={busy}
+            >
+              <Camera className="h-4 w-4" /> Foto aufnehmen
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => galleryRef.current?.click()}
+              disabled={busy}
+            >
+              <Images className="h-4 w-4" /> Fotos auswählen
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => pdfRef.current?.click()}
+              disabled={busy}
+            >
+              <Paperclip className="h-4 w-4" /> PDF anhängen
             </Button>
             <Button
               variant="secondary"
@@ -268,6 +402,12 @@ export function ItemDialog({
               Neu erkennen
             </Button>
           </div>
+          {uploading && (
+            <p className="flex items-center gap-2 text-xs text-slate-400">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Lädt hoch…
+            </p>
+          )}
+          {fileError && <p className="text-sm text-red-500">{fileError}</p>}
           {catHint && <p className="text-xs text-amber-600">{catHint}</p>}
 
           <Field label="Name">
@@ -416,6 +556,11 @@ export function ItemDialog({
       )}
     </Dialog>
   )
+}
+
+function fmtSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
