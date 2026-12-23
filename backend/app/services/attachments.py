@@ -41,4 +41,4 @@ def remove_files(uploads_dir: str, rel_paths: list[str]) -> None:
         except FileNotFoundError:
             pass
         except OSError as e:
-            logger.warning("Anhang %s konnte nicht gelöscht werden: %s", rel, e)
+            logger.warning("Datei %s konnte nicht gelöscht werden: %s", rel, e)

@@ -399,6 +399,49 @@ async def add_photo(
     return _item_out(item)
 
 
+def _find_photo(item: Item, photo_id: uuid.UUID) -> ItemPhoto:
+    photo = next((p for p in item.photos if p.id == photo_id), None)
+    if photo is None:
+        raise HTTPException(404, "Foto nicht gefunden")
+    return photo
+
+
+@router.put("/{item_id}/photos/{photo_id}/primary", response_model=ItemOut)
+async def set_primary_photo(
+    item_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Macht ein Foto zum Hauptfoto (Erkennung, Vorschaubild, PDF-Export)."""
+    item = await _get_item_loaded(db, item_id, user)
+    photo = _find_photo(item, photo_id)
+    for p in item.photos:
+        p.is_primary = p is photo
+    await db.flush()
+    return _item_out(item)
+
+
+@router.delete("/{item_id}/photos/{photo_id}", response_model=ItemOut)
+async def delete_photo(
+    item_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    item = await _get_item_loaded(db, item_id, user)
+    photo = _find_photo(item, photo_id)
+    head, _, ext = photo.file_path.rpartition(".")
+    paths = [photo.file_path, f"{head}_thumb.{ext}"]
+    item.photos.remove(photo)  # delete-orphan löscht die Zeile
+    # War es das Hauptfoto, rückt das älteste verbliebene nach.
+    if item.photos and not any(p.is_primary for p in item.photos):
+        item.photos[0].is_primary = True
+    await db.commit()
+    attachments_svc.remove_files(settings.uploads_dir, paths)
+    return _item_out(item)
+
+
 # ─── PDF-Anhänge ───
 @router.post("/{item_id}/attachments", response_model=ItemOut)
 async def add_attachment(

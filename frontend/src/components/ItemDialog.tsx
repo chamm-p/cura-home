@@ -6,8 +6,8 @@ import {
   Paperclip,
   ScanSearch,
   Sparkles,
+  Star,
   Trash2,
-  X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORIES } from '../lib/categories'
@@ -16,15 +16,18 @@ import {
   type Area,
   type Attachment,
   type Item,
+  type Photo,
   addAttachment,
   addPhoto,
   categorizeName,
   deleteAttachment,
   deleteItem,
+  deletePhoto,
   getItem,
   listItems,
   openAttachment,
   recognizeItem,
+  setPrimaryPhoto,
   updateItem,
 } from '../services/inventory'
 import { type PriceEstimate, estimatePrice, pricingStatus } from '../services/pricing'
@@ -249,6 +252,34 @@ export function ItemDialog({
     }
   }
 
+  async function changePhoto(action: () => Promise<Item>, failed: string) {
+    setFileError(null)
+    setBusy(true)
+    try {
+      setItem(await action())
+      onChanged()
+    } catch {
+      setFileError(failed)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function removePhoto(p: Photo) {
+    if (!item || !confirm('Dieses Foto wirklich löschen?')) return
+    changePhoto(() => deletePhoto(item.id, p.id), 'Foto konnte nicht gelöscht werden.')
+  }
+
+  function makePrimary(p: Photo) {
+    if (!item) return
+    changePhoto(
+      () => setPrimaryPhoto(item.id, p.id),
+      'Hauptfoto konnte nicht geändert werden.',
+    )
+  }
+
+  const primaryId = (item?.photos.find((p) => p.is_primary) ?? item?.photos[0])?.id
+
   async function remove() {
     if (!item || !confirm('Dieses Objekt wirklich löschen?')) return
     setBusy(true)
@@ -276,22 +307,64 @@ export function ItemDialog({
             </div>
           )}
           {item.photos.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto">
-              {item.photos.map((p, i) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setLightbox(i)}
-                  className="shrink-0 cursor-zoom-in rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                  title="Foto groß anzeigen"
-                >
-                  <img
-                    src={p.thumb_url}
-                    alt=""
-                    className="h-24 w-24 rounded-xl object-cover"
-                  />
-                </button>
-              ))}
+            <div className="space-y-1">
+              <div className="flex gap-3 overflow-x-auto p-1">
+                {item.photos.map((p, i) => {
+                  const isPrimary = p.id === primaryId
+                  return (
+                    <div key={p.id} className="w-28 shrink-0 space-y-1">
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setLightbox(i)}
+                          className="block cursor-zoom-in rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                          title="Foto groß anzeigen"
+                        >
+                          <img
+                            src={p.thumb_url}
+                            alt=""
+                            className={
+                              'h-28 w-28 rounded-xl object-cover ' +
+                              (isPrimary && item.photos.length > 1 ? 'ring-2 ring-indigo-500' : '')
+                            }
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removePhoto(p)}
+                          disabled={busy || recognizing}
+                          title="Foto löschen"
+                          aria-label="Foto löschen"
+                          className="absolute right-1 top-1 rounded-full bg-black/55 p-1.5 text-white hover:bg-red-600 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {item.photos.length > 1 &&
+                        (isPrimary ? (
+                          <span className="flex items-center justify-center gap-1 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                            <Star className="h-3.5 w-3.5 fill-current" /> Hauptfoto
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => makePrimary(p)}
+                            disabled={busy || recognizing}
+                            title="Als Hauptfoto für die Erkennung verwenden"
+                            className="flex w-full items-center justify-center gap-1 rounded-lg py-1 text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800"
+                          >
+                            <Star className="h-3.5 w-3.5" /> Auswählen
+                          </button>
+                        ))}
+                    </div>
+                  )
+                })}
+              </div>
+              {item.photos.length > 1 && (
+                <p className="text-xs text-slate-400">
+                  „Neu erkennen“ nutzt nur das Hauptfoto. Es ist auch das Vorschaubild in der Liste.
+                </p>
+              )}
             </div>
           )}
           <PhotoLightbox
@@ -323,10 +396,11 @@ export function ItemDialog({
                     type="button"
                     onClick={() => removeAttachment(a)}
                     disabled={busy}
+                    title="PDF löschen"
                     aria-label={`${a.filename} löschen`}
-                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:text-red-600 disabled:opacity-50"
+                    className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:text-red-600 disabled:opacity-50 dark:text-slate-400"
                   >
-                    <X className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </li>
               ))}
@@ -387,10 +461,10 @@ export function ItemDialog({
               variant="secondary"
               size="sm"
               onClick={reRecognize}
-              disabled={recognizing}
+              disabled={busy || recognizing}
               title={
                 item.photos.length > 0
-                  ? 'Anhand des Fotos per Vision neu erkennen'
+                  ? 'Anhand des Hauptfotos per Vision neu erkennen'
                   : 'Kategorie per LLM anhand des Namens erkennen'
               }
             >

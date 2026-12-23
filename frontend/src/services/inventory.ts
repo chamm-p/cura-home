@@ -137,6 +137,13 @@ export function addPhoto(itemId: string, file: File) {
   return api.post<Item>(`/api/items/${itemId}/photos`, form).then((r) => r.data)
 }
 
+export const deletePhoto = (itemId: string, photoId: string) =>
+  api.delete<Item>(`/api/items/${itemId}/photos/${photoId}`).then((r) => r.data)
+
+// Hauptfoto = Grundlage für „Neu erkennen" und Vorschaubild in der Liste.
+export const setPrimaryPhoto = (itemId: string, photoId: string) =>
+  api.put<Item>(`/api/items/${itemId}/photos/${photoId}/primary`).then((r) => r.data)
+
 // ─── PDF-Anhänge ───
 export function addAttachment(itemId: string, file: File) {
   const form = new FormData()
@@ -165,7 +172,7 @@ export async function openAttachment(itemId: string, attachmentId: string) {
   }
 }
 
-// Erneute Vision-Erkennung eines bestehenden Objekts (anhand seines Fotos).
+// Erneute Vision-Erkennung eines bestehenden Objekts (anhand seines Hauptfotos).
 export const recognizeItem = (itemId: string) =>
   api.post<Item>(`/api/items/${itemId}/recognize`).then((r) => r.data)
 
