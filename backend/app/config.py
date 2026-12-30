@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     dev_user: str = Field(default="admin")
     dev_password: str = Field(default="admin1234")
     dev_user_role: str = Field(default="admin")
+    # Passwort-Login gibt es nur lokal: bei Direktzugriff auf den Stack und für
+    # Client-IPs/Netze aus dieser Liste (kommasepariert), die über den
+    # Reverse-Proxy kommen, z.B. die eigene öffentliche IP bei NAT-Hairpin.
+    # Alle anderen können sich nur per SSO anmelden.
+    local_login_networks: str = Field(default="")
 
     # ─── OIDC (Keycloak) ───
     # Discovery-URL = Realm-Basis (…/realms/<realm>) ODER volle well-known-URL.

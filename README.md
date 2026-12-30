@@ -68,6 +68,21 @@ Im Realm einen OIDC-Client anlegen (z.B. `cura-home`):
 - Optional Gruppen-Claim `groups` ins Token mappen; Admin-Gruppen in
   `OIDC_ADMIN_GROUPS` eintragen. Alternativ Bootstrap über `ADMIN_EMAILS`.
 
+### Passwort-Login nur im lokalen Netz
+
+Der `.env`-Login (`DEV_LOGIN_ENABLED=true`) funktioniert nur lokal, von außen ist
+ausschließlich SSO möglich. Als lokal gilt:
+
+- **Direktzugriff** auf den Stack (`http://<host>:9611`), also ohne Reverse-Proxy.
+- Zugriff über den Reverse-Proxy von einer IP aus `LOCAL_LOGIN_NETWORKS` in
+  `deploy/.env` (kommasepariert, IPs oder CIDR). Bei NAT-Hairpin gehört hier die
+  eigene öffentliche IP hinein, z.B. `LOCAL_LOGIN_NETWORKS=203.0.113.10`.
+
+Der Reverse-Proxy muss die echte Client-IP an `X-Forwarded-For` anhängen. Sieht er
+selbst nur ein Docker-Gateway (z.B. `192.168.x.1`), darf dessen Netz nicht in die
+Liste, sonst gelten alle Besucher als lokal. Die Ports 9611/9615 dürfen nicht aus
+dem Internet erreichbar sein.
+
 ## Status / Roadmap
 
 - **Phase 1 (fertig):** Docker-Stack, OIDC- + Dev-Login mit animiertem

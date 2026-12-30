@@ -4,11 +4,12 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core.client_ip import is_local_request
 from app.core.security import (
     create_access_token,
     create_oidc_state_token,
@@ -34,20 +35,28 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.get("/config", response_model=AuthConfigResponse)
-async def auth_config():
-    """Öffentliche Info fürs Login-UI: welche Login-Methoden aktiv sind."""
+async def auth_config(http_request: Request):
+    """Öffentliche Info fürs Login-UI: welche Login-Methoden aktiv sind.
+
+    Der Passwort-Login wird nur im lokalen Netz angeboten, extern gibt es nur SSO.
+    """
     return AuthConfigResponse(
         oidc_enabled=oidc.is_configured(),
         oidc_label="Mit SSO anmelden",
-        dev_login_enabled=settings.dev_login_enabled,
+        dev_login_enabled=settings.dev_login_enabled and is_local_request(http_request),
     )
 
 
 @router.post("/dev-login", response_model=TokenResponse)
-async def dev_login(request: DevLoginRequest, db: AsyncSession = Depends(get_db)):
+async def dev_login(
+    request: DevLoginRequest,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     """Lokaler .env-basierter Login (ohne Keycloak).
 
-    Nur aktiv, wenn DEV_LOGIN_ENABLED=true. Vergleicht Username/Passwort gegen
+    Nur aktiv, wenn DEV_LOGIN_ENABLED=true, und nur aus dem lokalen Netz
+    (siehe core/client_ip.py). Vergleicht Username/Passwort gegen
     den in der .env hinterlegten Benutzer (DEV_USER / DEV_PASSWORD). Für lokale
     Entwicklung gedacht — in Produktion OIDC nutzen und dies deaktiviert lassen.
     """
@@ -55,6 +64,8 @@ async def dev_login(request: DevLoginRequest, db: AsyncSession = Depends(get_db)
 
     if not settings.dev_login_enabled:
         raise HTTPException(404, "Dev-Login ist deaktiviert")
+    if not is_local_request(http_request):
+        raise HTTPException(403, "Von extern ist nur die Anmeldung per SSO möglich")
     if not settings.dev_password:
         raise HTTPException(500, "DEV_PASSWORD ist nicht gesetzt")
 
